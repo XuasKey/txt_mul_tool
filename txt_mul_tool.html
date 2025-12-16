@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>多步数据运算处理工具</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { padding: 15px; font-family: Arial, sans-serif; background: #f5f5f5; font-size: 14px; }
+        .container { width: 100%; max-width: 800px; margin: 0 auto; background: #fff; padding: 20px; border-radius: 8px; box-shadow: 0 2px 12px rgba(0,0,0,0.1); }
+        h2 { text-align: center; margin-bottom: 25px; color: #333; font-size: 18px; }
+        .upload-box { border: 2px dashed #ddd; padding: 25px 15px; text-align: center; border-radius: 6px; margin-bottom: 25px; cursor: pointer; transition: all 0.3s; }
+        .upload-box:hover { border-color: #2196F3; background: #f9f9fa; }
+        #fileInput { display: none; }
+        .upload-tip { color: #666; font-size: 15px; }
+        .preview-area { margin: 15px 0; padding: 15px; border: 1px solid #eee; border-radius: 6px; background: #fafafa; }
+        .preview-title { font-size: 14px; color: #333; margin-bottom: 8px; font-weight: 600; padding-bottom: 5px; border-bottom: 1px solid #eee; }
+        .data-wrap { line-height: 1.6; color: #444; white-space: pre-wrap; word-break: break-all; max-height: calc(1.6em * 2); overflow-y: auto; }
+        .opt-group { display: flex; flex-direction: column; gap: 12px; margin: 15px 0 0; padding-top: 15px; border-top: 1px solid #eee; }
+        #formulaInput { padding: 10px; border: 1px solid #ddd; border-radius: 4px; font-size: 15px; width: 100%; resize: none; height: 60px; }
+        .formula-tip { font-size: 12px; color: #999; line-height: 1.4; }
+        .btn-group { display: flex; gap: 10px; }
+        .btn { padding: 11px; border: none; border-radius: 4px; cursor: pointer; font-size: 15px; transition: background 0.3s; flex: 1; }
+        .btn-process { background: #2196F3; color: #fff; }
+        .btn-process:hover { background: #1976D2; }
+        .btn-download { background: #4CAF50; color: #fff; }
+        .btn-download:hover { background: #388E3C; }
+        .process-log { font-size: 14px; color: #666; margin: 10px 0; padding: 8px; background: #f8f9fa; border-radius: 4px; text-align: center; display: none; }
+        .steps-area { margin: 20px 0 15px; border: 1px solid #eee; border-radius: 6px; overflow: hidden; }
+        .steps-title { padding: 12px 15px; background: #fafafa; border-bottom: 1px solid #eee; cursor: pointer; display: flex; justify-content: space-between; align-items: center; font-size: 14px; color: #333; font-weight: 600; }
+        .steps-title:after { content: '▼'; font-size: 12px; color: #666; transition: transform 0.3s; }
+        .steps-title.collapse:after { transform: rotate(-90deg); }
+        .steps-list { padding: 10px; display: block; }
+        .steps-list.collapse { display: none; }
+        .step-item { padding: 12px; border: 1px solid #eee; border-radius: 6px; margin-bottom: 10px; background: #fff; position: relative; overflow: hidden; touch-action: pan-y; transition: background 0.3s; }
+        .step-item.delete-active { background: #fff8f8; border-color: #ffcccc; }
+        .step-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+        .step-num { background: #2196F3; color: #fff; width: 22px; height: 22px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 12px; }
+        .step-title { font-size: 14px; color: #333; font-weight: 600; }
+        .step-progress { position: absolute; left: 0; top: 0; width: 100%; height: 100%; background: rgba(255,255,255,0.8); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; z-index: 10; display: none; }
+        .step-progress-text { font-size: 13px; color: #ff4444; }
+        .step-progress-bar { width: 80%; height: 4px; background: #ffeeee; border-radius: 2px; overflow: hidden; }
+        .step-progress-fill { height: 100%; background: #ff4444; width: 0%; transition: width 0.2s; }
+        .step-delete { position: absolute; right: -60px; top: 0; width: 60px; height: 100%; background: #ff4444; color: #fff; border: none; cursor: pointer; transition: right 0.3s; display: flex; align-items: center; justify-content: center; font-size: 14px; z-index: 5; }
+        .step-item.active .step-delete { right: 0; }
+        .global-progress { display: none; }
+        .context-menu { position: fixed; width: 120px; background: #fff; border: 1px solid #eee; border-radius: 4px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); z-index: 9999; display: none; }
+        .context-menu-item { padding: 8px 12px; font-size: 14px; color: #333; cursor: pointer; transition: background 0.2s; }
+        .context-menu-item:hover { background: #f5f5f5; }
+        .context-menu-item.delete { color: #ff4444; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h2>多步数据运算处理工具</h2>
+        <div class="upload-box" id="uploadBox">
+            <input type="file" id="fileInput" accept=".txt">
+            <span class="upload-tip">点击上传TXT文件（CSV格式）</span>
+        </div>
+        <div class="preview-area" id="sourcePreview" style="display: none;">
+            <div class="preview-title" id="sourceTitle">源文件数据</div>
+            <div class="data-wrap" id="sourceContent"></div>
+        </div>
+        <div class="preview-area" id="resultPreview" style="display: none;">
+            <div class="preview-title">当前最新结果</div>
+            <div class="data-wrap" id="resultContent"></div>
+        </div>
+        <div class="opt-group" id="optGroup" style="display: none;">
+            <textarea id="formulaInput" placeholder="请输入数学公式，n表示当前数据，示例：对数π(n)、正弦(n)、(log611(n)*余弦(n))^cot-1(ln(n))"></textarea>
+            <div class="formula-tip">支持常量：e(2.71828)、π(3.1415)<div>支持函数（英文/中文/计算机语言均可）：<div>对数(log/ln/lg/ld)、三角函数、反三角函数(sin-1()等)、指数(exp)、开方(sqrt)、幂运算(pow)<div>运算符：+、-、*、/、^、**<div>变量：n（表示待计算数据）</div>
+            <div class="btn-group">
+                <button class="btn btn-process" id="processBtn">开始计算</button>
+                <button class="btn btn-download" id="downloadBtn">下载结果</button>
+            </div>
+        </div>
+        <div class="global-progress">
+            <div class="progress-text" id="progressText">重算进度：0%</div>
+            <div class="progress-wrap" id="progressWrap">
+                <div class="progress-bar" id="progressBar"></div>
+            </div>
+        </div>
+        <div class="process-log" id="processLog" style="display: none;"></div>
+        <div class="steps-area" id="stepsArea" style="display: none;">
+            <div class="steps-title" id="stepsTitle">处理步骤记录（共0步）</div>
+            <div class="steps-list" id="stepsList"></div>
+        </div>
+    </div>
+    <div class="context-menu" id="contextMenu">
+        <div class="context-menu-item delete" id="ctxDeleteItem">删除该步骤</div>
+    </div>
+    <script>
+        const fileInput = document.getElementById('fileInput');
+        const uploadBox = document.getElementById('uploadBox');
+        const sourcePreview = document.getElementById('sourcePreview');
+        const sourceTitle = document.getElementById('sourceTitle');
+        const sourceContent = document.getElementById('sourceContent');
+        const optGroup = document.getElementById('optGroup');
+        const formulaInput = document.getElementById('formulaInput');
+        const processBtn = document.getElementById('processBtn');
+        const downloadBtn = document.getElementById('downloadBtn');
+        const processLog = document.getElementById('processLog');
+        const stepsArea = document.getElementById('stepsArea');
+        const stepsTitle = document.getElementById('stepsTitle');
+        const stepsList = document.getElementById('stepsList');
+        const resultPreview = document.getElementById('resultPreview');
+        const resultContent = document.getElementById('resultContent');
+        const contextMenu = document.getElementById('contextMenu');
+        const ctxDeleteItem = document.getElementById('ctxDeleteItem');
+
+        // 高精度常量（20位）
+        const CONST_E = 2.71828182845904523536;
+        const CONST_PI = 3.14159265358979323846;
+        let currentRightClickStep = null;
+        let originFileName = '';
+        let originData = '';
+        let currentData = '';
+        let processSteps = [];
+        let stepIndex = 0;
+        let stepsCollapse = false;
+
+        // 公式预处理复用函数：统一执行 英文→中文→JS函数→常量→运算符 转换
+        function formatFormula(formula) {
+            return formula
+                // 1.英文函数→中文
+                .replace(/sin-1\(([\s\S]*?)\)/g, '反正弦($1)')
+                .replace(/cos-1\(([\s\S]*?)\)/g, '反余弦($1)')
+                .replace(/tan-1\(([\s\S]*?)\)/g, '反正切($1)')
+                .replace(/cot-1\(([\s\S]*?)\)/g, '反余切($1)')
+                .replace(/sin\(([\s\S]*?)\)/g, '正弦($1)')
+                .replace(/cos\(([\s\S]*?)\)/g, '余弦($1)')
+                .replace(/tan\(([\s\S]*?)\)/g, '正切($1)')
+                .replace(/cot\(([\s\S]*?)\)/g, '余切($1)')
+                .replace(/lg\(([\s\S]*?)\)/g, '常用对数($1)')
+                .replace(/ln\(([\s\S]*?)\)/g, '自然对数($1)')
+                .replace(/ld\(([\s\S]*?)\)/g, '二进制对数($1)')
+                .replace(/log\(([\s\S]*?)\)\(([\s\S]*?)\)/g, '对数($1)($2)')
+                .replace(/log([^()]*)\(([\s\S]*?)\)/g, '对数$1($2)')
+                .replace(/exp\(([\s\S]*?)\)/g, '指数($1)')
+                .replace(/sqrt\(([\s\S]*?)\)/g, '开方($1)')
+                .replace(/pow\(([\s\S]*?)\)/g, '幂运算($1)')
+                // 2.中文→JS函数
+                .replace(/反正弦\(([\s\S]*?)\)/g, 'Math.asin($1)')
+                .replace(/反余弦\(([\s\S]*?)\)/g, 'Math.acos($1)')
+                .replace(/反正切\(([\s\S]*?)\)/g, 'Math.atan($1)')
+                .replace(/反余切\(([\s\S]*?)\)/g, 'Math.atan(1/($1))')
+                .replace(/正弦\(([\s\S]*?)\)/g, 'Math.sin($1)')
+                .replace(/余弦\(([\s\S]*?)\)/g, 'Math.cos($1)')
+                .replace(/正切\(([\s\S]*?)\)/g, 'Math.tan($1)')
+                .replace(/余切\(([\s\S]*?)\)/g, '1/Math.tan($1)')
+                .replace(/常用对数\(([\s\S]*?)\)/g, 'Math.log10($1)')
+                .replace(/对数\(([\s\S]*?)\)\(([\s\S]*?)\)/g, '(Math.log($2)/Math.log($1))')
+                .replace(/自然对数\(([\s\S]*?)\)/g, 'Math.log($1)')
+                .replace(/二进制对数\(([\s\S]*?)\)/g, 'Math.log2($1)')
+                .replace(/对数([^()]*)\(([\s\S]*?)\)/g, '(Math.log($2)/Math.log($1))')
+                .replace(/指数\(([\s\S]*?)\)/g, 'Math.exp($1)')
+                .replace(/开方\(([\s\S]*?)\)/g, 'Math.sqrt($1)')
+                .replace(/幂运算\(([\s\S]*?)\)/g, 'Math.pow($1)')
+                // 3.常量替换
+                .replace(/\be\b/g, CONST_E)
+                .replace(/π/g, CONST_PI)
+                // 4.运算符替换
+                .replace(/\^/g, '**');
+        }
+
+        // 右键菜单事件
+        document.addEventListener('click', () => {
+            contextMenu.style.display = 'none';
+            currentRightClickStep = null;
+        });
+        ctxDeleteItem.addEventListener('click', () => {
+            if (currentRightClickStep) {
+                currentRightClickStep.querySelector('.step-delete').click();
+                contextMenu.style.display = 'none';
+                currentRightClickStep = null;
+            }
+        });
+
+        // 步骤展开缩回
+        stepsTitle.addEventListener('click', () => {
+            stepsCollapse = !stepsCollapse;
+            stepsList.classList.toggle('collapse', stepsCollapse);
+            stepsTitle.classList.toggle('collapse', stepsCollapse);
+        });
+
+        // 上传文件
+        uploadBox.addEventListener('click', () => fileInput.click());
+        fileInput.addEventListener('change', handleFileUpload);
+
+        // 按钮事件
+        processBtn.addEventListener('click', handleProcess);
+        downloadBtn.addEventListener('click', handleDownload);
+
+        // 上传处理
+        function handleFileUpload(e) {
+            const file = e.target.files[0];
+            if (!file || !file.name.endsWith('.txt')) {
+                alert('请上传TXT格式文件');
+                return;
+            }
+            originFileName = file.name;
+            uploadBox.style.display = 'none';
+            const reader = new FileReader();
+            reader.onload = (event) => {
+                const rawData = event.target.result.trim();
+                originData = rawData;
+                currentData = rawData;
+                sourceTitle.textContent = `源文件数据 - ${originFileName}`;
+                sourceContent.textContent = cutStr(rawData);
+                sourcePreview.style.display = 'block';
+                optGroup.style.display = 'flex';
+                processSteps = [];
+                stepIndex = 0;
+                stepsList.innerHTML = '';
+                stepsTitle.textContent = `处理步骤记录（共0步）`;
+                stepsArea.style.display = 'none';
+                resultPreview.style.display = 'none';
+                processLog.textContent = '';
+                processLog.style.display = 'none';
+                stepsCollapse = false;
+                stepsList.classList.remove('collapse');
+                stepsTitle.classList.remove('collapse');
+            };
+            reader.readAsText(file, 'UTF-8');
+        }
+
+        // 公式计算处理
+        function handleProcess() {
+            const formula = formulaInput.value.trim();
+            if (!formula) {
+                alert('请输入有效数学公式');
+                return;
+            }
+            // 调用复用函数预处理公式
+            const processedFormula = formatFormula(formula);
+
+            const stepNum = stepIndex + 1;
+            const stepName = `公式计算：${formula}`;
+            processLog.textContent = `第${stepNum}步处理中..：${stepName}`;
+            processLog.style.display = 'block';
+
+            setTimeout(() => {
+                try {
+                    const processedData = calcByFormula(currentData, processedFormula);
+                    stepIndex++;
+                    processSteps.push({
+                        index: stepIndex,
+                        optName: stepName,
+                        formula: formula,
+                        data: processedData
+                    });
+                    currentData = processedData;
+                    renderSteps();
+                    resultContent.textContent = cutStr(processedData);
+                    resultPreview.style.display = 'block';
+                    processLog.textContent = `第${stepIndex}步处理完成：${stepName}`;
+                    stepsArea.style.display = 'block';
+                } catch (err) {
+                    processLog.textContent = `第${stepNum}步处理失败：${err.message}`;
+                    alert('计算失败：' + err.message);
+                }
+            }, 300);
+        }
+
+        // 公式计算核心逻辑
+        function calcByFormula(data, formula) {
+            const lines = data.split('\n');
+            return lines.map(line => {
+                return line.split(',').map(numStr => {
+                    const numTrim = numStr.trim();
+                    if (!numTrim) return '';
+                    const val = parseFloat(numTrim);
+                    if (isNaN(val)) throw new Error(`包含非数值数据：${numTrim}`);
+
+                    // 保留原始格式
+                    const isSci = /e/i.test(numTrim);
+                    let decimalLen = 0;
+                    if (isSci) {
+                        const sciPrefix = numTrim.split(/e/i)[0];
+                        decimalLen = sciPrefix.includes('.') ? sciPrefix.split('.')[1].length : 0;
+                    } else {
+                        decimalLen = numTrim.includes('.') ? numTrim.split('.')[1].length : 0;
+                    }
+
+                    // 执行计算（内到外层级优先）
+                    let result;
+                    try {
+                        result = new Function('n', `return ${formula}`)(val);
+                    } catch (calcErr) {
+                        throw new Error(`公式语法错误：${calcErr.message}`);
+                    }
+                    if (isNaN(result) || !isFinite(result)) {
+                        if (formula.includes('Math.log')) throw new Error(`对数底数需>0且≠1，数值需合法（当前数值：${val}）`);
+                        throw new Error(`计算结果无效（数值：${val}，请检查参数范围）`);
+                    }
+
+                    // 格式还原
+                    if (isSci) {
+                        return result.toExponential(decimalLen).toLowerCase().replace(/\+/g, '');
+                    } else {
+                        return result.toFixed(decimalLen);
+                    }
+                }).join(',');
+            }).join('\n');
+        }
+
+        // 渲染步骤
+        function renderSteps() {
+            stepsList.innerHTML = '';
+            stepsTitle.textContent = `处理步骤记录（共${processSteps.length}步）`;
+            const stepDatas = calcAllStepDatas();
+            processSteps.forEach((step, idx) => {
+                const stepItem = document.createElement('div');
+                stepItem.className = 'step-item';
+                stepItem.dataset.index = idx;
+                stepItem.innerHTML = `
+                    <div class="step-header">
+                        <span class="step-num">${step.index}</span>
+                        <span class="step-title">${step.optName}</span>
+                    </div>
+                    <div class="data-wrap">${cutStr(stepDatas[idx])}</div>
+                    <div class="step-progress">
+                        <div class="step-progress-text">重算中：0%</div>
+                        <div class="step-progress-bar">
+                            <div class="step-progress-fill"></div>
+                        </div>
+                    </div>
+                    <button class="step-delete" data-index="${idx}">删除</button>
+                `;
+                stepsList.appendChild(stepItem);
+                bindSwipeDelete(stepItem);
+                bindContextMenu(stepItem);
+            });
+        }
+
+        // 绑定右键菜单
+        function bindContextMenu(stepItem) {
+            stepItem.addEventListener('contextmenu', (e) => {
+                e.preventDefault();
+                currentRightClickStep = stepItem;
+                contextMenu.style.left = `${e.clientX}px`;
+                contextMenu.style.top = `${e.clientY}px`;
+                contextMenu.style.display = 'block';
+            });
+        }
+
+        // 左滑删除（稳定不缩回）
+        function bindSwipeDelete(elem) {
+            let startX = 0;
+            let moveX = 0;
+            let isLeftSwipe = false;
+
+            elem.addEventListener('touchstart', (e) => {
+                startX = e.touches[0].clientX;
+                moveX = 0;
+                isLeftSwipe = false;
+                elem.classList.remove('active');
+            });
+
+            elem.addEventListener('touchmove', (e) => {
+                moveX = e.touches[0].clientX - startX;
+                if (moveX < -30) {
+                    isLeftSwipe = true;
+                    elem.classList.add('active');
+                } else if (moveX > 10) {
+                    isLeftSwipe = false;
+                    elem.classList.remove('active');
+                }
+            });
+
+            elem.addEventListener('touchend', () => {
+                elem.classList.toggle('active', isLeftSwipe);
+            });
+
+            elem.querySelector('.step-delete').addEventListener('click', function() {
+                const delIdx = parseInt(this.dataset.index);
+                const delStepItem = this.closest('.step-item');
+                delStepItem.classList.add('delete-active');
+                const stepProgress = delStepItem.querySelector('.step-progress');
+                const progressText = stepProgress.querySelector('.step-progress-text');
+                const progressFill = stepProgress.querySelector('.step-progress-fill');
+                stepProgress.style.display = 'flex';
+                this.style.display = 'none';
+                recalcAllData(delIdx, delStepItem, progressText, progressFill);
+            });
+        }
+
+        // 重算所有步骤
+        function recalcAllData(delIdx, delStepItem, progressText, progressFill) {
+            processSteps.splice(delIdx, 1);
+            stepIndex = processSteps.length;
+            if (processSteps.length === 0) {
+                currentData = originData;
+                resultContent.textContent = cutStr(originData);
+                delStepItem.remove();
+                stepsTitle.textContent = `处理步骤记录（共0步）`;
+                stepsArea.style.display = 'none';
+                processLog.textContent = '';
+                processLog.style.display = 'none';
+                return;
+            }
+
+            let currentStep = 0;
+            let tempData = originData;
+            const recalcStep = () => {
+                if (currentStep >= processSteps.length) {
+                    currentData = tempData;
+                    resultContent.textContent = cutStr(tempData);
+                    processSteps.forEach((step, idx) => step.index = idx + 1);
+                    delStepItem.remove();
+                    renderSteps();
+                    processLog.textContent = `重算完成，当前共${processSteps.length}步处理`;
+                    return;
+                }
+                const step = processSteps[currentStep];
+                // 调用复用函数预处理公式
+                const processedFormula = formatFormula(step.formula);
+                tempData = calcByFormula(tempData, processedFormula);
+                currentStep++;
+                const progress = Math.round((currentStep / processSteps.length) * 100);
+                progressText.textContent = `重算中：${progress}%`;
+                progressFill.style.width = `${progress}%`;
+                setTimeout(recalcStep, 50);
+            };
+            recalcStep();
+        }
+
+        // 计算所有步骤数据
+        function calcAllStepDatas() {
+            const stepDatas = [];
+            let tempData = originData;
+            processSteps.forEach(step => {
+                // 调用复用函数预处理公式
+                const processedFormula = formatFormula(step.formula);
+                tempData = calcByFormula(tempData, processedFormula);
+                stepDatas.push(tempData);
+            });
+            return stepDatas;
+        }
+
+        // 字符截取
+        function cutStr(str, maxLen = 5000) {
+            return str.length <= maxLen ? str : str.slice(0, maxLen) + '...（内容过长，已截断）';
+        }
+
+        // 下载
+        function handleDownload() {
+            if (!currentData) { alert('无有效数据可下载'); return; }
+            let fileSuffix = '';
+            processSteps.forEach((step, idx) => {
+                const simpleFormula = step.formula.replace(/[^\w\.]/g, '_').slice(0, 20);
+                fileSuffix += `_公式${idx+1}_${simpleFormula}`;
+            });
+            const baseName = originFileName.replace('.txt', '');
+            const blob = new Blob([currentData], { type: 'text/plain' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `${baseName}${fileSuffix}.txt`;
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+    </script>
+</body>
+</html>
